@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Monochrome Finance TMA</title>
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      background-color: #000000;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    input, select, textarea, button {
+      background-color: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px #ffffff;
+    }
+    .cond-negative {
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      font-weight: bold;
+    }
+    .cond-positive {
+      background-color: #222222 !important;
+      color: #ffffff !important;
+      border: 1px stroke #ffffff;
+    }
+    /* Custom Scrollbar B&W */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #000000; }
+    ::-webkit-scrollbar-thumb { background: #ffffff; }
+  </style>
+</head>
+<body class="p-3 text-sm">
+
+  <!-- Header & Navigation -->
+  <header class="border-b border-white pb-3 mb-4 flex justify-between items-center">
+    <div>
+      <h1 class="text-xl font-black uppercase tracking-wider">MONO//FINANCE</h1>
+      <p class="text-xs text-gray-400">Telegram Mini App Engine</p>
+    </div>
+    <button onclick="addNewRow()" class="px-3 py-1 bg-white text-black font-bold uppercase hover:bg-gray-200 text-xs">
+      + Запись
+    </button>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <div class="flex border-b border-white mb-4 gap-1 overflow-x-auto text-xs uppercase font-bold">
+    <button onclick="switchTab('table')" id="tab-table" class="px-3 py-2 bg-white text-black">Таблица</button>
+    <button onclick="switchTab('analytics')" id="tab-analytics" class="px-3 py-2 border border-white">Графики (10)</button>
+    <button onclick="switchTab('pivot')" id="tab-pivot" class="px-3 py-2 border border-white">Сводная</button>
+    <button onclick="switchTab('powerquery')" id="tab-powerquery" class="px-3 py-2 border border-white">Power Query</button>
+    <button onclick="switchTab('macros')" id="tab-macros" class="px-3 py-2 border border-white">Макросы</button>
+  </div>
+
+  <!-- TAB 1: Editable Table -->
+  <div id="view-table" class="space-y-4">
+    <!-- Filters & Search -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <input type="text" id="search-input" oninput="renderTable()" placeholder="Поиск по таблице..." class="p-2 text-xs">
+      <select id="type-filter" onchange="renderTable()" class="p-2 text-xs">
+        <option value="ALL">Все типы (Доход / Расход)</option>
+        <option value="Income">Только Доходы</option>
+        <option value="Expense">Только Расходы</option>
+      </select>
+      <select id="sort-filter" onchange="renderTable()" class="p-2 text-xs">
+        <option value="date-desc">Сначала новые</option>
+        <option value="date-asc">Сначала старые</option>
+        <option value="amount-desc">Сумма (по убыванию)</option>
+        <option value="amount-asc">Сумма (по возрастанию)</option>
+      </select>
+    </div>
+
+    <!-- Summary Metrics -->
+    <div class="grid grid-cols-3 gap-2 text-center my-2 border border-white p-2">
+      <div>
+        <span class="block text-xs uppercase text-gray-400">Доход</span>
+        <span id="stat-income" class="font-bold text-base">0 ₽</span>
+      </div>
+      <div>
+        <span class="block text-xs uppercase text-gray-400">Расход</span>
+        <span id="stat-expense" class="font-bold text-base">0 ₽</span>
+      </div>
+      <div>
+        <span class="block text-xs uppercase text-gray-400">Баланс</span>
+        <span id="stat-balance" class="font-bold text-base">0 ₽</span>
+      </div>
+    </div>
+
+    <!-- Main Table -->
+    <div class="overflow-x-auto border border-white">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-white bg-white text-black uppercase text-xs">
+            <th class="p-2">Дата</th>
+            <th class="p-2">Категория</th>
+            <th class="p-2">Описание</th>
+            <th class="p-2">Тип</th>
+            <th class="p-2">Сумма</th>
+            <th class="p-2 text-center">Действия</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <!-- Dynamic Content -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 2: Analytics & 10 Visualizations -->
+  <div id="view-analytics" class="hidden space-y-4">
+    <div class="flex justify-between items-center border-b border-white pb-2">
+      <label class="uppercase font-bold text-xs">Режим визуализации (10 типов):</label>
+      <select id="chart-type-select" onchange="updateChart()" class="p-1 text-xs">
+        <option value="line">1. Линейный график (Trend)</option>
+        <option value="bar">2. Столбчатая диаграмма (Bar)</option>
+        <option value="horizontalBar">3. Горизонтальная диаграмма</option>
+        <option value="stackedBar">4. Стек-диаграмма (Stacked)</option>
+        <option value="pie">5. Круговая диаграмма (Pie)</option>
+        <option value="doughnut">6. Кольцевая (Doughnut)</option>
+        <option value="area">7. Диаграмма с областью (Area)</option>
+        <option value="stepped">8. Ступенчатый график (Stepped)</option>
+        <option value="radar">9. Радарная диаграмма (Radar)</option>
+        <option value="polarArea">10. Полярная область (Polar)</option>
+      </select>
+    </div>
+    <div class="border border-white p-2 bg-black min-h-[300px]">
+      <canvas id="financeChart"></canvas>
+    </div>
+  </div>
+
+  <!-- TAB 3: Pivot Table -->
+  <div id="view-pivot" class="hidden space-y-4">
+    <h2 class="uppercase font-bold text-xs border-b border-white pb-1">Сводная таблица по категориям</h2>
+    <div class="overflow-x-auto border border-white">
+      <table class="w-full text-left">
+        <thead>
+          <tr class="border-b border-white bg-white text-black text-xs uppercase">
+            <th class="p-2">Категория</th>
+            <th class="p-2">Доходы</th>
+            <th class="p-2">Расходы</th>
+            <th class="p-2">Итог</th>
+            <th class="p-2">Доля расходов</th>
+          </tr>
+        </thead>
+        <tbody id="pivot-body">
+          <!-- Dynamic Pivot Content -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 4: Power Query Import & Clean -->
+  <div id="view-powerquery" class="hidden space-y-4">
+    <h2 class="uppercase font-bold text-xs border-b border-white pb-1">Power Query: Импорт и трансформация данных</h2>
+    <div class="border border-white p-3 space-y-3">
+      <p class="text-xs text-gray-400">Загрузите CSV или JSON файл для парсинга, очистки от пустых строк и интеграции в таблицу.</p>
+      <input type="file" id="file-input" accept=".csv, .json" class="p-2 w-full text-xs">
+      <div class="flex gap-2">
+        <button onclick="processImport()" class="px-3 py-1 bg-white text-black font-bold uppercase text-xs">Загрузить и очистить</button>
+        <button onclick="clearAllData()" class="px-3 py-1 border border-white font-bold uppercase text-xs">Сбросить таблицу</button>
+      </div>
+      <div id="pq-log" class="text-xs font-mono border border-white p-2 h-24 overflow-y-auto bg-black text-gray-300">
+        [Power Query Log]: Ожидание файла...
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: Macros & Automation Scripting -->
+  <div id="view-macros" class="hidden space-y-4">
+    <h2 class="uppercase font-bold text-xs border-b border-white pb-1">Макросы и JavaScript-скрипты</h2>
+    <div class="border border-white p-3 space-y-2">
+      <p class="text-xs text-gray-400">Напишите или выберите скрипт для автоматической обработки записей в реальном времени.</p>
+      <div class="flex gap-2 mb-2">
+        <button onclick="loadMacroPreset('tax')" class="px-2 py-1 border border-white text-xs">Макрос: Налог 13%</button>
+        <button onclick="loadMacroPreset('uppercase')" class="px-2 py-1 border border-white text-xs">Макрос: UPPERCASE</button>
+      </div>
+      <textarea id="macro-code" rows="6" class="w-full p-2 font-mono text-xs border border-white" placeholder="// JS Code: data - массив объектов"></textarea>
+      <button onclick="runMacro()" class="w-full py-2 bg-white text-black font-bold uppercase text-xs">Выполнить макрос</button>
+    </div>
+  </div>
+
+  <script>
+    // Telegram WebApp Initialization
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor('#000000');
+      tg.setBackgroundColor('#000000');
+    }
+
+    // Default Initial Data
+    let financeData = [
+      { id: 1, date: '2026-08-10', category: 'Зарплата', description: 'Основной доход', type: 'Income', amount: 150000 },
+      { id: 2, date: '2026-08-11', category: 'Продукты', description: 'Супермаркет', type: 'Expense', amount: 4500 },
+      { id: 3, date: '2026-08-12', category: 'Аренда', description: 'Квартира', type: 'Expense', amount: 40000 },
+      { id: 4, date: '2026-08-12', category: 'Фриланс', description: 'Проект TMA', type: 'Income', amount: 35000 },
+      { id: 5, date: '2026-08-13', category: 'Кафе', description: 'Обед', type: 'Expense', amount: 1200 }
+    ];
+
+    let currentChart = null;
+
+    // Navigation Switcher
+    function switchTab(tab) {
+      const tabs = ['table', 'analytics', 'pivot', 'powerquery', 'macros'];
+      tabs.forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.remove('bg-white', 'text-black');
+        btn.classList.add('border', 'border-white');
+      });
+
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tab}`);
+      activeBtn.classList.add('bg-white', 'text-black');
+      activeBtn.classList.remove('border', 'border-white');
+
+      if (tab === 'analytics') updateChart();
+      if (tab === 'pivot') renderPivot();
+    }
+
+    // Render Main Table with Conditional Formatting & Calculation Engine
+    function renderTable() {
+      const tbody = document.getElementById('table-body');
+      const search = document.getElementById('search-input').value.toLowerCase();
+      const typeFilter = document.getElementById('type-filter').value;
+      const sortFilter = document.getElementById('sort-filter').value;
+
+      let filtered = financeData.filter(item => {
+        const matchesSearch = item.category.toLowerCase().includes(search) || 
+                              item.description.toLowerCase().includes(search) ||
+                              item.date.includes(search);
+        const matchesType = typeFilter === 'ALL' || item.type === typeFilter;
+        return matchesSearch && matchesType;
+      });
+
+      // Sorting
+      filtered.sort((a, b) => {
+        if (sortFilter === 'date-desc') return new Date(b.date) - new Date(a.date);
+        if (sortFilter === 'date-asc') return new Date(a.date) - new Date(b.date);
+        if (sortFilter === 'amount-desc') return b.amount - a.amount;
+        if (sortFilter === 'amount-asc') return a.amount - b.amount;
+      });
+
+      tbody.innerHTML = '';
+      let totalIncome = 0;
+      let totalExpense = 0;
+
+      filtered.forEach(item => {
+        if (item.type === 'Income') totalIncome += Number(item.amount);
+        if (item.type === 'Expense') totalExpense += Number(item.amount);
+
+        // Conditional Formatting Rule
+        const condClass = item.type === 'Expense' ? 'cond-negative' : 'cond-positive';
+
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-gray-800 text-xs hover:bg-gray-900';
+        tr.innerHTML = `
+          <td class="p-1"><input type="date" value="${item.date}" onchange="updateCell(${item.id}, 'date', this.value)" class="w-full p-1 border-none bg-transparent"></td>
+          <td class="p-1"><input type="text" value="${item.category}" onchange="updateCell(${item.id}, 'category', this.value)" class="w-full p-1 border-none bg-transparent"></td>
+          <td class="p-1"><input type="text" value="${item.description}" onchange="updateCell(${item.id}, 'description', this.value)" class="w-full p-1 border-none bg-transparent"></td>
+          <td class="p-1">
+            <select onchange="updateCell(${item.id}, 'type', this.value)" class="w-full p-1 border-none bg-transparent">
+              <option value="Income" ${item.type === 'Income' ? 'selected' : ''}>Income</option>
+              <option value="Expense" ${item.type === 'Expense' ? 'selected' : ''}>Expense</option>
+            </select>
+          </td>
+          <td class="p-1"><input type="number" value="${item.amount}" onchange="updateCell(${item.id}, 'amount', Number(this.value))" class="w-full p-1 text-right font-mono ${condClass}"></td>
+          <td class="p-1 text-center"><button onclick="deleteRow(${item.id})" class="text-white hover:underline">X</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Update Summary Cards
+      document.getElementById('stat-income').innerText = totalIncome.toLocaleString() + ' ₽';
+      document.getElementById('stat-expense').innerText = totalExpense.toLocaleString() + ' ₽';
+      document.getElementById('stat-balance').innerText = (totalIncome - totalExpense).toLocaleString() + ' ₽';
+    }
+
+    function updateCell(id, field, value) {
+      const item = financeData.find(d => d.id === id);
+      if (item) {
+        item[field] = value;
+        renderTable();
+      }
+    }
+
+    function addNewRow() {
+      const newId = financeData.length ? Math.max(...financeData.map(d => d.id)) + 1 : 1;
+      const today = new Date().toISOString().split('T')[0];
+      financeData.unshift({ id: newId, date: today, category: 'Новая', description: 'Описание', type: 'Expense', amount: 0 });
+      renderTable();
+    }
+
+    function deleteRow(id) {
+      financeData = financeData.filter(d => d.id !== id);
+      renderTable();
+    }
+
+    // TAB 2: 10 Chart Visualizations Engine
+    function updateChart() {
+      const ctx = document.getElementById('financeChart').getContext('2d');
+      const chartType = document.getElementById('chart-type-select').value;
+
+      if (currentChart) currentChart.destroy();
+
+      const categories = [...new Set(financeData.map(d => d.category))];
+      const incomeData = categories.map(c => financeData.filter(d => d.category === c && d.type === 'Income').reduce((s, i) => s + i.amount, 0));
+      const expenseData = categories.map(c => financeData.filter(d => d.category === c && d.type === 'Expense').reduce((s, i) => s + i.amount, 0));
+
+      // Monochrome Colors Palette
+      const bwColors = ['#ffffff', '#cccccc', '#999999', '#666666', '#333333', '#111111'];
+
+      let config = {
+        type: 'bar',
+        data: {
+          labels: categories,
+          datasets: [
+            { label: 'Доходы', data: incomeData, backgroundColor: '#ffffff', borderColor: '#ffffff', borderWidth: 1 },
+            { label: 'Расходы', data: expenseData, backgroundColor: '#666666', borderColor: '#ffffff', borderWidth: 1 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#ffffff', font: { family: 'monospace' } } }
+          },
+          scales: {
+            x: { ticks: { color: '#ffffff' }, grid: { color: '#333333' } },
+            y: { ticks: { color: '#ffffff' }, grid: { color: '#333333' } }
+          }
+        }
+      };
+
+      // 10 Visualization Modes Configuration
+      if (chartType === 'line') {
+        config.type = 'line';
+      } else if (chartType === 'horizontalBar') {
+        config.type = 'bar';
+        config.options.indexAxis = 'y';
+      } else if (chartType === 'stackedBar') {
+        config.type = 'bar';
+        config.options.scales.x.stacked = true;
+        config.options.scales.y.stacked = true;
+      } else if (chartType === 'pie') {
+        config.type = 'pie';
+        config.data.datasets = [{ data: expenseData, backgroundColor: bwColors }];
+      } else if (chartType === 'doughnut') {
+        config.type = 'doughnut';
+        config.data.datasets = [{ data: expenseData, backgroundColor: bwColors }];
+      } else if (chartType === 'area') {
+        config.type = 'line';
+        config.data.datasets[0].fill = true;
+        config.data.datasets[1].fill = true;
+      } else if (chartType === 'stepped') {
+        config.type = 'line';
+        config.data.datasets[0].stepped = true;
+        config.data.datasets[1].stepped = true;
+      } else if (chartType === 'radar') {
+        config.type = 'radar';
+        delete config.options.scales;
+      } else if (chartType === 'polarArea') {
+        config.type = 'polarArea';
+        config.data.datasets = [{ data: expenseData, backgroundColor: bwColors }];
+        delete config.options.scales;
+      }
+
+      currentChart = new Chart(ctx, config);
+    }
+
+    // TAB 3: Pivot Table Generation
+    function renderPivot() {
+      const tbody = document.getElementById('pivot-body');
+      tbody.innerHTML = '';
+
+      const categories = [...new Set(financeData.map(d => d.category))];
+      const totalExpenseSum = financeData.filter(d => d.type === 'Expense').reduce((s, i) => s + i.amount, 0) || 1;
+
+      categories.forEach(cat => {
+        const inc = financeData.filter(d => d.category === cat && d.type === 'Income').reduce((s, i) => s + i.amount, 0);
+        const exp = financeData.filter(d => d.category === cat && d.type === 'Expense').reduce((s, i) => s + i.amount, 0);
+        const net = inc - exp;
+        const share = ((exp / totalExpenseSum) * 100).toFixed(1);
+
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-gray-800 text-xs';
+        tr.innerHTML = `
+          <td class="p-2 font-bold">${cat}</td>
+          <td class="p-2 text-right">${inc.toLocaleString()} ₽</td>
+          <td class="p-2 text-right">${exp.toLocaleString()} ₽</td>
+          <td class="p-2 text-right font-bold">${net.toLocaleString()} ₽</td>
+          <td class="p-2 text-right">${share}%</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // TAB 4: Power Query Parsing Engine
+    function processImport() {
+      const fileInput = document.getElementById('file-input');
+      const log = document.getElementById('pq-log');
+
+      if (!fileInput.files.length) {
+        log.innerText = "[Power Query Error]: Файл не выбран.";
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const reader = new FileReader();
+
+      reader.onload = function(e) {
+        try {
+          if (file.name.endsWith('.json')) {
+            const json = JSON.parse(e.target.result);
+            financeData = json;
+          } else if (file.name.endsWith('.csv')) {
+            const lines = e.target.result.split('\n');
+            financeData = [];
+            lines.slice(1).forEach((line, idx) => {
+              if (!line.trim()) return; // Auto-clean empty lines
+              const [date, category, description, type, amount] = line.split(',');
+              financeData.push({
+                id: idx + 1,
+                date: date?.trim() || '2026-08-01',
+                category: category?.trim() || 'Импорт',
+                description: description?.trim() || '-',
+                type: type?.trim() === 'Income' ? 'Income' : 'Expense',
+                amount: Number(amount) || 0
+              });
+            });
+          }
+          log.innerText = `[Power Query Success]: Успешно загружено и очищено ${financeData.length} записей!`;
+          renderTable();
+        } catch (err) {
+          log.innerText = `[Power Query Error]: Ошибка парсинга: ${err.message}`;
+        }
+      };
+
+      reader.readAsText(file);
+    }
+
+    function clearAllData() {
+      financeData = [];
+      renderTable();
+      document.getElementById('pq-log').innerText = "[Power Query]: Таблица очищена.";
+    }
+
+    // TAB 5: Macros Engine
+    function loadMacroPreset(type) {
+      const macroArea = document.getElementById('macro-code');
+      if (type === 'tax') {
+        macroArea.value = `// Автоматическое добавление расхода налога 13% от доходов\nconst totalIncome = data.filter(d => d.type === 'Income').reduce((s, i) => s + i.amount, 0);\ndata.unshift({\n  id: Date.now(),\n  date: new Date().toISOString().split('T')[0],\n  category: 'Налоги',\n  description: 'Расчет НДФЛ 13%',\n  type: 'Expense',\n  amount: Math.round(totalIncome * 0.13)\n});`;
+      } else if (type === 'uppercase') {
+        macroArea.value = `// Привести все категории к ВЕРХНЕМУ РЕГИСТРУ\ndata.forEach(item => {\n  item.category = item.category.toUpperCase();\n});`;
+      }
+    }
+
+    function runMacro() {
+      const code = document.getElementById('macro-code').value;
+      try {
+        const run = new Function('data', code);
+        run(financeData);
+        renderTable();
+        alert('Макрос успешно выполнен!');
+      } catch (err) {
+        alert('Ошибка макроса: ' + err.message);
+      }
+    }
+
+    // Initial Launch
+    renderTable();
+  </script>
+</body>
+</html>
